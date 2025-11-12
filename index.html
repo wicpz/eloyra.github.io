@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eloyra — AI Detector & Humanizer</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 {
+      color: #38bdf8;
+      margin-bottom: 0.3rem;
+      font-size: 2.2rem;
+    }
+    p {
+      color: #94a3b8;
+      margin-bottom: 1.5rem;
+    }
+    textarea {
+      width: 100%;
+      max-width: 700px;
+      height: 180px;
+      border-radius: 10px;
+      border: none;
+      padding: 15px;
+      font-size: 1rem;
+      background: #1e293b;
+      color: #f8fafc;
+      resize: none;
+      box-sizing: border-box;
+    }
+    button {
+      margin: 10px;
+      padding: 10px 20px;
+      background: #38bdf8;
+      border: none;
+      border-radius: 10px;
+      color: #0f172a;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    button:hover { background: #7dd3fc; }
+    #output {
+      margin-top: 1.5rem;
+      max-width: 700px;
+      background: #1e293b;
+      border-radius: 10px;
+      padding: 15px;
+      white-space: pre-wrap;
+      min-height: 80px;
+    }
+    #status {
+      margin-top: 0.5rem;
+      color: #94a3b8;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Eloyra</h1>
+  <p>Free AI Detector & Humanizer</p>
+
+  <textarea id="input" placeholder="Paste text here..."></textarea>
+  <div>
+    <button id="detectBtn">Detect AI</button>
+    <button id="humanizeBtn">Humanize Text</button>
+  </div>
+  <div id="status"></div>
+  <div id="output">Output will appear here...</div>
+
+  <script>
+    const input = document.getElementById("input");
+    const output = document.getElementById("output");
+    const detectBtn = document.getElementById("detectBtn");
+    const humanizeBtn = document.getElementById("humanizeBtn");
+    const status = document.getElementById("status");
+
+    // ✅ Free public endpoints (Hugging Face)
+    const DETECTOR_MODEL = "openai-community/roberta-base-openai-detector";
+    const HUMANIZER_MODEL = "Vamsi/T5_Paraphrase_Paws";
+
+    async function queryModel(model, text) {
+      try {
+        const res = await fetch(`https://api-inference.huggingface.co/models/${model}`, {
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+          body: JSON.stringify({ inputs: text })
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        console.log(`Model ${model} response:`, data);
+        return data;
+      } catch (err) {
+        console.error("Model error:", err);
+        throw new Error("Model fetch failed: " + err.message);
+      }
+    }
+
+    detectBtn.addEventListener("click", async () => {
+      const text = input.value.trim();
+      if (!text) {
+        output.textContent = "Please enter some text first.";
+        return;
+      }
+
+      output.textContent = "";
+      status.textContent = "🔍 Detecting AI...";
+      try {
+        const result = await queryModel(DETECTOR_MODEL, text);
+
+        if (Array.isArray(result) && result[0]?.length) {
+          const label = result[0][0].label;
+          const score = (result[0][0].score * 100).toFixed(1);
+          output.textContent = `Detection Result:\n${label}\nConfidence: ${score}%`;
+          status.textContent = label === "Fake"
+            ? "🤖 This text seems AI-generated."
+            : "👤 This looks human-written.";
+        } else if (result.error) {
+          output.textContent = "⚠️ Model error: " + result.error;
+          status.textContent = "Please try again in a moment.";
+        } else {
+          output.textContent = "No clear result returned.";
+          status.textContent = "";
+        }
+      } catch (err) {
+        output.textContent = "Error contacting model. Check console.";
+        status.textContent = "❌ Something went wrong.";
+      }
+    });
+
+    humanizeBtn.addEventListener("click", async () => {
+      const text = input.value.trim();
+      if (!text) {
+        output.textContent = "Please enter some text first.";
+        return;
+      }
+
+      output.textContent = "";
+      status.textContent = "✨ Rewriting to sound more human...";
+      try {
+        const result = await queryModel(HUMANIZER_MODEL, text);
+        const humanized = result?.[0]?.generated_text || "⚠️ Could not rewrite.";
+        output.textContent = "Humanized Text:\n\n" + humanized;
+        status.textContent = "✅ Done!";
+      } catch (err) {
+        output.textContent = "Error contacting model. Check console.";
+        status.textContent = "❌ Something went wrong.";
+      }
+    });
+  </script>
+</body>
+</html>
